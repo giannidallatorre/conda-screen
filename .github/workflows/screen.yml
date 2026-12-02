@@ -2,9 +2,13 @@
 name: conda screen
 
 # Throwaway. Measures one thing: how long the conda solve takes with `mamba`
-# and with `micromamba`, for the package lists of a few notebook images.
+# and with `micromamba`, for the package lists of the notebook images.
 # `--dry-run` solves and prints the plan; it installs nothing, so no image is
 # built here. Deleted once the numbers are in.
+#
+# Every image runs on the same hardware in the same run, so the numbers are
+# comparable with each other. The earlier measurements on an EGI VM are not:
+# three solves were running in parallel on eight cores there.
 
 on:
   workflow_dispatch:
@@ -17,6 +21,34 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - id: "00-flatoyster-case"
+            base: "quay.io/jupyter/minimal-notebook"
+            needs_base: false
+            args: "--yes -c conda-forge python==3.13 folium==0.20.0 ipympl==0.9.8 numpy==2.3.5 xarray==2025.11.0 cmocean==4.0.3 cartopy==0.25.0 ipywidgets==8.1.8 matplotlib==3.10.8 pyproj==3.7.2 geopandas==1.1.1 pandas==2.3.3 openpyxl==3.1.5 seaborn==0.13.2 netCDF4==1.7.3 plotly==6.5.0"
+          - id: "01-image-classification-demonstrator"
+            base: "quay.io/jupyter/minimal-notebook"
+            needs_base: false
+            args: "--yes contextily==1.6.2 folium==0.19.5 gdown==5.2.0 geopandas==1.0.1 ipython==9.3.0 ipywidgets==8.1.5 matplotlib==3.10.1 opencv==4.11.0 segment-anything==1.0.1 pandas==2.3.0 pillow==11.1.0 pytorch==2.7.0 requests==2.32.3 shapely==2.1.1 termcolor==3.1.0 torchvision==0.22.0"
+          - id: "02-intertidal-mapper-notebook"
+            base: "quay.io/jupyter/minimal-notebook:2024-04-19"
+            needs_base: false
+            args: "-y netcdf4==1.6.5 numpy==1.26.4 openeo==0.28.0 matplotlib==3.8.3 xarray==2024.2.0 rioxarray==0.15.1 geopandas==0.14.3"
+          - id: "03-seagrass-meadow-restoration-demonstration-case"
+            base: "quay.io/jupyter/minimal-notebook"
+            needs_base: false
+            args: "-y numpy==1.26.4 cartopy==0.24 cmocean==4.0.3 copernicusmarine==2.0.1 folium==0.19.5 geopandas==1.0.1 ipympl==0.9.7 ipython==9.3.0 ipywidgets==8.1.5 jupyterlab==4.3.6 matplotlib==3.10.1 netcdf4==1.7.2 openeo==0.39.1 owslib==0.33.0 pykdtree==1.4.1 rioxarray==0.18.2 scipy==1.15.2 xarray==2025.3.0 pandas==2.3.0 pyproj==3.7.1"
+          - id: "04-svalbard-erosion-demonstration-case"
+            base: "quay.io/jupyter/minimal-notebook"
+            needs_base: false
+            args: "--yes contextily==1.6.2 folium==0.19.6 matplotlib==3.10.3 pandas==2.3.0 pillow==11.1.0 numpy==2.2.6 cartopy==0.24 cmocean==4.0.3 copernicusmarine==2.1.2 dask==2025.5.1 ipympl==0.9.7 jupyterlab==4.4.3 netcdf4==1.7.2 numba==0.61.2 owslib==0.33.0 scipy==1.16 seaborn==0.13.2 xarray==2025.4.0 mat73==0.65"
+          - id: "05-r-d4science"
+            base: "quay.io/jupyter/datascience-notebook@sha256:14379f24c840f27375e3a4b29a9fa55e449633ac85c9cf3806ca62d11e5603ec"
+            needs_base: false
+            args: "-y -q rdflib prov graphviz pydot lxml geojson pydap xarray cartopy ipyleaflet nbgitpuller r-plotly r-gdata r-rpostgres r-geojsonio r-rlang r-rcpp r-vctrs r-pillar r-magrittr r-fansi r-crayon r-cli r-dbi r-cpp11 r-bh r-tibble r-hms r-jsonlite r-zip udunits2 r-rgdal r-pastecs r-factominer r-ggpubr"
+          - id: "06-scientometrics-d4science"
+            base: "d4science-base:screen"
+            needs_base: true
+            args: "-y --quiet libmambapy pyspark openjdk=8"
           - id: "07-seaclearly"
             base: "jupyter/datascience-notebook:59c973d16bca"
             needs_base: false
