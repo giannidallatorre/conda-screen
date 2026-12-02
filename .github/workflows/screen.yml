@@ -1,0 +1,95 @@
+---
+name: conda screen
+
+# Throwaway. Measures one thing: how long the conda solve takes with `mamba`
+# and with `micromamba`, for the package lists of a few notebook images.
+# `--dry-run` solves and prints the plan; it installs nothing, so no image is
+# built here. Deleted once the numbers are in.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  screen:
+    name: ${{ matrix.id }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: "07-seaclearly"
+            base: "jupyter/datascience-notebook:59c973d16bca"
+            needs_base: false
+            args: "-y -q cartopy cachetools cgen coverage ffmpeg flake8 mpi4py mpich jupyter netcdf4 py pymbolic python-dateutil xarray cftime dask pytest nbval pykdtree zarr"
+          - id: "08-sobigdata-itineris-evs"
+            base: "quay.io/jupyter/datascience-notebook:r-4.3.3"
+            needs_base: false
+            args: "--channel conda-forge -y -q libsecret r-base=4.3.3 r-jqr r-xml2 r-dplyr r-ggplot2 r-purrr r-readr r-stringr r-tibble r-tidyr r-countrycode r-dtplyr r-geojsonsf r-ggforce r-httr2 r-jsonlite r-leaflet r-lifecycle r-lubridate r-magrittr r-qrcode r-raster r-rcolorbrewer r-rdpack r-rosm r-spocc r-stringi r-taxize r-tmap r-units r-webshot r-worrms r-xml r-xml2 r-lattice r-latticeextra r-ncdf4 r-rastervis r-writexl r-readxl r-xts r-rlang r-shiny r-plyr r-zoo r-shinydashboard r-data.table r-lubridate r-devtools r-waffle r-rworldmap r-gdalutilities r-protolite r-geojson r-geojsonio r-rnaturalearth r-xslt"
+          - id: "09-sobigdata-lipari23"
+            base: "d4science-base:screen"
+            needs_base: true
+            args: "-y protobuf==4.23.3"
+          - id: "10-sobigdata"
+            base: "d4science-base:screen"
+            needs_base: true
+            args: "-y --quiet pyspark transformers rtree geopandas nltk pydotplus plotly graphviz keras selenium tweepy openjdk=8"
+          - id: "11-xaiss"
+            base: "jupyter/datascience-notebook:59c973d16bca"
+            needs_base: false
+            args: "-y -q tensorboard wandb transformers datasets sentencepiece captum scikit-learn scipy numpy pandas matplotlib pytorch torchvision pytorch-lightning"
+          - id: "12-xaiss"
+            base: "jupyter/datascience-notebook:59c973d16bca"
+            needs_base: false
+            args: "-y -q pyg -c pyg"
+
+    steps:
+      - name: Checkout the images repository
+        uses: actions/checkout@v7
+        with:
+          repository: giannidallatorre/egi-notebooks-images
+          ref: ci/generic-build
+          path: images
+
+      - name: Free space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache /usr/local/share/boost /usr/local/.ghcup \
+            /usr/share/swift
+          sudo apt-get clean
+          df -h /
+
+      - name: Build the base, when the image is built on it
+        if: matrix.needs_base
+        working-directory: images
+        run: docker build -f d4science-base/Dockerfile -t d4science-base:screen .
+
+      - name: Get micromamba
+        run: |
+          curl -fsSL -o /tmp/micromamba \
+            https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-0/micromamba-linux-64
+          echo "701f39c06f8e6a670a0e186c8479b9e5c0502a2f0cda6cef65d83bdd2875e8bd  /tmp/micromamba" \
+            | sha256sum -c -
+          chmod +x /tmp/micromamba
+
+      - name: Screen
+        env:
+          BASE: ${{ matrix.base }}
+          ARGS: ${{ matrix.args }}
+        run: |
+          set -uo pipefail
+          t0=$(date +%s)
+          docker run --rm "$BASE" bash -lc "mamba install $ARGS --dry-run" \
+            > /tmp/mamba.log 2>&1
+          rc1=$?
+          t1=$(date +%s)
+          t2=$(date +%s)
+          docker run --rm -v /tmp/micromamba:/tmp/micromamba:ro "$BASE" bash -lc \
+            "MAMBA_ROOT_PREFIX=/opt/conda /tmp/micromamba install -p /opt/conda $ARGS --dry-run" \
+            > /tmp/micro.log 2>&1
+          rc2=$?
+          t3=$(date +%s)
+          echo "| ${{ matrix.id }} | $((t1-t0))s | $((t3-t2))s | rc $rc1 / $rc2 |" >> "$GITHUB_STEP_SUMMARY"
+          echo "RESULT ${{ matrix.id }} mamba=$((t1-t0))s rc=$rc1 micro=$((t3-t2))s rc=$rc2"
+          tail -5 /tmp/mamba.log
+          tail -5 /tmp/micro.log
+
