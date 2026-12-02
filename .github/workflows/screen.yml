@@ -108,6 +108,11 @@ jobs:
           BASE: ${{ matrix.base }}
           ARGS: ${{ matrix.args }}
         run: |
+          # GitHub runs `run:` steps with `bash -e`, and a solve that fails is
+          # a result, not an error: `erl-seagrass` is parked precisely because
+          # its list no longer solves. Without `set +e` the step stops at the
+          # first non-zero exit and never prints the timing.
+          set +e
           set -uo pipefail
           t0=$(date +%s)
           docker run --rm "$BASE" bash -lc "mamba install $ARGS --dry-run" \
