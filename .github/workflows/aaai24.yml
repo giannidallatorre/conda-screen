@@ -1,0 +1,53 @@
+---
+name: aaai24 screen
+
+# Throwaway. `single-user-sobigdata-aaai24` does not run `mamba install`: it
+# runs `mamba update --all`, `mamba update -n base conda` and
+# `mamba create -n GRTL`. The first is the expensive one, so it is the one
+# measured here. Base pulled outside the timer.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Free space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache /usr/local/share/boost /usr/local/.ghcup \
+            /usr/share/swift
+          sudo apt-get clean
+          df -h /
+
+      - name: Get micromamba
+        run: |
+          curl -fsSL -o /tmp/micromamba \
+            https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-0/micromamba-linux-64
+          echo "701f39c06f8e6a670a0e186c8479b9e5c0502a2f0cda6cef65d83bdd2875e8bd  /tmp/micromamba" \
+            | sha256sum -c -
+          chmod +x /tmp/micromamba
+
+      - name: Pull the base outside the timer
+        run: docker pull eginotebooks/d4science-base:latest
+
+      - name: Screen
+        run: |
+          set +e
+          set -uo pipefail
+          BASE=eginotebooks/d4science-base:latest
+          t0=$(date +%s)
+          docker run --rm "$BASE" bash -lc "mamba update --all --dry-run" \
+            > /tmp/mamba.log 2>&1
+          rc1=$?
+          t1=$(date +%s)
+          t2=$(date +%s)
+          docker run --rm -v /tmp/micromamba:/tmp/micromamba:ro "$BASE" bash -lc \
+            "MAMBA_ROOT_PREFIX=/opt/conda /tmp/micromamba update --all -p /opt/conda --dry-run" \
+            > /tmp/micro.log 2>&1
+          rc2=$?
+          t3=$(date +%s)
+          echo "RESULT aaai24-update-all mamba=$((t1-t0))s rc=$rc1 micro=$((t3-t2))s rc=$rc2"
+          tail -3 /tmp/mamba.log
+          tail -3 /tmp/micro.log
