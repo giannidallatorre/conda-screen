@@ -1,0 +1,78 @@
+---
+name: clean screen
+
+# Throwaway. The first screen timed `docker run`, which pulls the base image
+# on the first call and not on the second -- so the `mamba` number included
+# the pull and the `micromamba` number did not. This pulls the image first,
+# outside the timer, so the two numbers are the same thing.
+#
+# `--dry-run`: solve and print the plan, install nothing. No image is built.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  screen:
+    name: ${{ matrix.id }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: "00-flatoyster-case"
+            base: "quay.io/jupyter/minimal-notebook"
+            args: "--yes -c conda-forge python==3.13 folium==0.20.0 ipympl==0.9.8 numpy==2.3.5 xarray==2025.11.0 cmocean==4.0.3 cartopy==0.25.0 ipywidgets==8.1.8 matplotlib==3.10.8 pyproj==3.7.2 geopandas==1.1.1 pandas==2.3.3 openpyxl==3.1.5 seaborn==0.13.2 netCDF4==1.7.3 plotly==6.5.0"
+          - id: "01-image-classification-demonstrator"
+            base: "quay.io/jupyter/minimal-notebook"
+            args: "--yes contextily==1.6.2 folium==0.19.5 gdown==5.2.0 geopandas==1.0.1 ipython==9.3.0 ipywidgets==8.1.5 matplotlib==3.10.1 opencv==4.11.0 segment-anything==1.0.1 pandas==2.3.0 pillow==11.1.0 pytorch==2.7.0 requests==2.32.3 shapely==2.1.1 termcolor==3.1.0 torchvision==0.22.0"
+          - id: "02-intertidal-mapper-notebook"
+            base: "quay.io/jupyter/minimal-notebook:2024-04-19"
+            args: "-y netcdf4==1.6.5 numpy==1.26.4 openeo==0.28.0 matplotlib==3.8.3 xarray==2024.2.0 rioxarray==0.15.1 geopandas==0.14.3"
+          - id: "04-svalbard-erosion-demonstration-case"
+            base: "quay.io/jupyter/minimal-notebook"
+            args: "--yes contextily==1.6.2 folium==0.19.6 matplotlib==3.10.3 pandas==2.3.0 pillow==11.1.0 numpy==2.2.6 cartopy==0.24 cmocean==4.0.3 copernicusmarine==2.1.2 dask==2025.5.1 ipympl==0.9.7 jupyterlab==4.4.3 netcdf4==1.7.2 numba==0.61.2 owslib==0.33.0 scipy==1.16 seaborn==0.13.2 xarray==2025.4.0 mat73==0.65"
+
+    steps:
+      - name: Free space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache /usr/local/share/boost /usr/local/.ghcup \
+            /usr/share/swift
+          sudo apt-get clean
+          df -h /
+
+      - name: Get micromamba
+        run: |
+          curl -fsSL -o /tmp/micromamba \
+            https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-0/micromamba-linux-64
+          echo "701f39c06f8e6a670a0e186c8479b9e5c0502a2f0cda6cef65d83bdd2875e8bd  /tmp/micromamba" \
+            | sha256sum -c -
+          chmod +x /tmp/micromamba
+
+      - name: Pull the base outside the timer
+        env:
+          BASE: ${{ matrix.base }}
+        run: docker pull "$BASE"
+
+      - name: Screen
+        env:
+          BASE: ${{ matrix.base }}
+          ARGS: ${{ matrix.args }}
+        run: |
+          # A failed solve is a result, not an error.
+          set +e
+          set -uo pipefail
+          t0=$(date +%s)
+          docker run --rm "$BASE" bash -lc "mamba install $ARGS --dry-run" \
+            > /tmp/mamba.log 2>&1
+          rc1=$?
+          t1=$(date +%s)
+          t2=$(date +%s)
+          docker run --rm -v /tmp/micromamba:/tmp/micromamba:ro "$BASE" bash -lc \
+            "MAMBA_ROOT_PREFIX=/opt/conda /tmp/micromamba install -p /opt/conda $ARGS --dry-run" \
+            > /tmp/micro.log 2>&1
+          rc2=$?
+          t3=$(date +%s)
+          echo "RESULT ${{ matrix.id }} mamba=$((t1-t0))s rc=$rc1 micro=$((t3-t2))s rc=$rc2"
+          tail -3 /tmp/mamba.log
+          tail -3 /tmp/micro.log
