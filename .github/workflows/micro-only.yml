@@ -1,0 +1,71 @@
+---
+name: micromamba only
+
+# Throwaway. The three lists whose `mamba` solve did not finish: two were
+# cancelled at the six-hour job limit, one aborted after 1h54m. This runs the
+# same lists with `micromamba` alone, to find out whether it finishes where
+# `mamba` did not.
+#
+# `--dry-run`: solve and print the plan, install nothing. No image is built.
+#
+# The job timeout is the GitHub maximum minus a margin. If a solve does not
+# finish in that, the answer is "neither tool closes this list", which is also
+# a result.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  micro:
+    name: ${{ matrix.id }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: "07-seaclearly"
+            base: "jupyter/datascience-notebook:59c973d16bca"
+            args: "-y -q cartopy cachetools cgen coverage ffmpeg flake8 mpi4py mpich jupyter netcdf4 py pymbolic python-dateutil xarray cftime dask pytest nbval pykdtree zarr"
+          - id: "08-sobigdata-itineris-evs"
+            base: "quay.io/jupyter/datascience-notebook:r-4.3.3"
+            args: "--channel conda-forge -y -q libsecret r-base=4.3.3 r-jqr r-xml2 r-dplyr r-ggplot2 r-purrr r-readr r-stringr r-tibble r-tidyr r-countrycode r-dtplyr r-geojsonsf r-ggforce r-httr2 r-jsonlite r-leaflet r-lifecycle r-lubridate r-magrittr r-qrcode r-raster r-rcolorbrewer r-rdpack r-rosm r-spocc r-stringi r-taxize r-tmap r-units r-webshot r-worrms r-xml r-xml2 r-lattice r-latticeextra r-ncdf4 r-rastervis r-writexl r-readxl r-xts r-rlang r-shiny r-plyr r-zoo r-shinydashboard r-data.table r-lubridate r-devtools r-waffle r-rworldmap r-gdalutilities r-protolite r-geojson r-geojsonio r-rnaturalearth r-xslt"
+          - id: "11-xaiss"
+            base: "jupyter/datascience-notebook:59c973d16bca"
+            args: "-y -q tensorboard wandb transformers datasets sentencepiece captum scikit-learn scipy numpy pandas matplotlib pytorch torchvision pytorch-lightning"
+
+    steps:
+      - name: Free space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache /usr/local/share/boost /usr/local/.ghcup \
+            /usr/share/swift
+          sudo apt-get clean
+          df -h /
+
+      - name: Get micromamba
+        run: |
+          curl -fsSL -o /tmp/micromamba \
+            https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-0/micromamba-linux-64
+          echo "701f39c06f8e6a670a0e186c8479b9e5c0502a2f0cda6cef65d83bdd2875e8bd  /tmp/micromamba" \
+            | sha256sum -c -
+          chmod +x /tmp/micromamba
+
+      - name: Solve
+        env:
+          BASE: ${{ matrix.base }}
+          ARGS: ${{ matrix.args }}
+        run: |
+          # A failed solve is a result, not an error.
+          set +e
+          set -uo pipefail
+          t0=$(date +%s)
+          docker run --rm -v /tmp/micromamba:/tmp/micromamba:ro "$BASE" bash -lc \
+            "MAMBA_ROOT_PREFIX=/opt/conda /tmp/micromamba install -p /opt/conda $ARGS --dry-run" \
+            > /tmp/micro.log 2>&1
+          rc=$?
+          t1=$(date +%s)
+          echo "| ${{ matrix.id }} | $((t1-t0))s | rc $rc |" >> "$GITHUB_STEP_SUMMARY"
+          echo "RESULT ${{ matrix.id }} micro=$((t1-t0))s rc=$rc"
+          tail -20 /tmp/micro.log
+
