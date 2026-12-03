@@ -1,0 +1,56 @@
+---
+name: aaai24 reversed
+
+# Throwaway. The first measurement ran `mamba` then `micromamba` and got
+# 77s vs 276s. One order, one sample: that is not enough to say which solver
+# is slower, because the first run pays for whatever the second one finds
+# warm. This runs the same two commands in the opposite order and prints the
+# whole log, so the phases (repodata, solve, transaction) are visible.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Free space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache /usr/local/share/boost /usr/local/.ghcup \
+            /usr/share/swift
+          sudo apt-get clean
+          df -h /
+
+      - name: Get micromamba
+        run: |
+          curl -fsSL -o /tmp/micromamba \
+            https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-0/micromamba-linux-64
+          echo "701f39c06f8e6a670a0e186c8479b9e5c0502a2f0cda6cef65d83bdd2875e8bd  /tmp/micromamba" \
+            | sha256sum -c -
+          chmod +x /tmp/micromamba
+
+      - name: Pull the base outside the timer
+        run: docker pull eginotebooks/d4science-base:latest
+
+      - name: Screen, micromamba first
+        run: |
+          set +e
+          set -uo pipefail
+          BASE=eginotebooks/d4science-base:latest
+          t0=$(date +%s)
+          docker run --rm -v /tmp/micromamba:/tmp/micromamba:ro "$BASE" bash -lc \
+            "MAMBA_ROOT_PREFIX=/opt/conda /tmp/micromamba update --all -p /opt/conda --dry-run" \
+            > /tmp/micro.log 2>&1
+          rc2=$?
+          t1=$(date +%s)
+          t2=$(date +%s)
+          docker run --rm "$BASE" bash -lc "mamba update --all --dry-run" \
+            > /tmp/mamba.log 2>&1
+          rc1=$?
+          t3=$(date +%s)
+          echo "RESULT aaai24-reversed micro=$((t1-t0))s rc=$rc2 mamba=$((t3-t2))s rc=$rc1"
+          echo "===== micromamba log ====="
+          cat /tmp/micro.log
+          echo "===== mamba log ====="
+          cat /tmp/mamba.log
