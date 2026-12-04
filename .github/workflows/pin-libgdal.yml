@@ -1,0 +1,56 @@
+---
+name: pin libgdal
+
+# Throwaway. The last good build of `single-user-r-d4science` had libgdal
+# 3.8.5, because `r-rgdal` refuses anything newer. The solver spends hours
+# finding that downgrade. This asks: if we name the version, does the solve
+# collapse?
+#
+# `--dry-run`: solve and print the plan, install nothing.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  solve:
+    name: ${{ matrix.id }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: "a-libgdal-only"
+            extra: "libgdal=3.8.5"
+          - id: "b-gdal-stack"
+            extra: "libgdal=3.8.5 proj=9.4.0 geos=3.12.1 r-rgdal=1.6_7 r-sf=1.0_16"
+          - id: "c-nothing"
+            extra: ""
+
+    steps:
+      - name: Free space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache /usr/local/share/boost /usr/local/.ghcup \
+            /usr/share/swift
+          sudo apt-get clean
+          df -h /
+
+      - name: Pull the base
+        run: |
+          docker pull quay.io/jupyter/datascience-notebook@sha256:14379f24c840f27375e3a4b29a9fa55e449633ac85c9cf3806ca62d11e5603ec
+
+      - name: Solve
+        env:
+          EXTRA: ${{ matrix.extra }}
+        run: |
+          set +e
+          set -uo pipefail
+          BASE=quay.io/jupyter/datascience-notebook@sha256:14379f24c840f27375e3a4b29a9fa55e449633ac85c9cf3806ca62d11e5603ec
+          PKGS="rdflib prov graphviz pydot lxml geojson pydap xarray cartopy ipyleaflet nbgitpuller r-plotly r-gdata r-rpostgres r-geojsonio r-rlang r-rcpp r-vctrs r-pillar r-magrittr r-fansi r-crayon r-cli r-dbi r-cpp11 r-bh r-tibble r-hms r-jsonlite r-zip udunits2 r-rgdal r-pastecs r-factominer r-ggpubr"
+          t0=$(date +%s)
+          docker run --rm "$BASE" bash -lc "mamba install -y -q $PKGS $EXTRA --dry-run" \
+            > /tmp/solve.log 2>&1
+          rc=$?
+          t1=$(date +%s)
+          echo "RESULT ${{ matrix.id }} solve=$((t1-t0))s rc=$rc"
+          tail -6 /tmp/solve.log
