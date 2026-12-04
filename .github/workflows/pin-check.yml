@@ -1,0 +1,58 @@
+---
+name: pin check
+
+# Throwaway. `quay.io/jupyter/minimal-notebook:latest` moved to Python 3.14 on
+# 2026-12-03 at 11:32 UTC and three ERL lists stopped solving. This checks
+# that the digest that was `latest` before that -- a03102ca, 30 November --
+# still solves them, so pinning to it is a fix and not a guess.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  screen:
+    name: ${{ matrix.id }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: "00-flatoyster-case"
+            args: "--yes -c conda-forge python==3.13 folium==0.20.0 ipympl==0.9.8 numpy==2.3.5 xarray==2025.11.0 cmocean==4.0.3 cartopy==0.25.0 ipywidgets==8.1.8 matplotlib==3.10.8 pyproj==3.7.2 geopandas==1.1.1 pandas==2.3.3 openpyxl==3.1.5 seaborn==0.13.2 netCDF4==1.7.3 plotly==6.5.0"
+          - id: "01-image-classification-demonstrator"
+            args: "--yes contextily==1.6.2 folium==0.19.5 gdown==5.2.0 geopandas==1.0.1 ipython==9.3.0 ipywidgets==8.1.5 matplotlib==3.10.1 opencv==4.11.0 segment-anything==1.0.1 pandas==2.3.0 pillow==11.1.0 pytorch==2.7.0 requests==2.32.3 shapely==2.1.1 termcolor==3.1.0 torchvision==0.22.0"
+          - id: "04-svalbard-erosion-demonstration-case"
+            args: "--yes contextily==1.6.2 folium==0.19.6 matplotlib==3.10.3 pandas==2.3.0 pillow==11.1.0 numpy==2.2.6 cartopy==0.24 cmocean==4.0.3 copernicusmarine==2.1.2 dask==2025.5.1 ipympl==0.9.7 jupyterlab==4.4.3 netcdf4==1.7.2 numba==0.61.2 owslib==0.33.0 scipy==1.16 seaborn==0.13.2 xarray==2025.4.0 mat73==0.65"
+
+    steps:
+      - name: Free space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache /usr/local/share/boost /usr/local/.ghcup \
+            /usr/share/swift
+          sudo apt-get clean
+          df -h /
+
+      - name: Pull the pinned base
+        run: |
+          docker pull quay.io/jupyter/minimal-notebook@sha256:a03102ca3d8ebd96984821404d769b46a69126997ae013de2af9242765c62342
+
+      - name: Python in the pinned base
+        run: |
+          docker run --rm quay.io/jupyter/minimal-notebook@sha256:a03102ca3d8ebd96984821404d769b46a69126997ae013de2af9242765c62342 \
+            python --version
+
+      - name: Solve against the pinned base
+        env:
+          ARGS: ${{ matrix.args }}
+        run: |
+          set +e
+          set -uo pipefail
+          BASE=quay.io/jupyter/minimal-notebook@sha256:a03102ca3d8ebd96984821404d769b46a69126997ae013de2af9242765c62342
+          t0=$(date +%s)
+          docker run --rm "$BASE" bash -lc "mamba install $ARGS --dry-run" \
+            > /tmp/mamba.log 2>&1
+          rc=$?
+          t1=$(date +%s)
+          echo "RESULT ${{ matrix.id }} pinned=$((t1-t0))s rc=$rc"
+          tail -4 /tmp/mamba.log
