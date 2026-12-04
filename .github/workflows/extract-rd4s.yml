@@ -1,0 +1,47 @@
+---
+name: extract r-d4science packages
+
+# Throwaway. The last good build of `single-user-r-d4science` (2026-12-03
+# 09:54, tag sha-30a7537) has the solved environment inside it. This reads it
+# out, so the list can be pinned instead of solved again.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Free space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache /usr/local/share/boost /usr/local/.ghcup \
+            /usr/share/swift
+          sudo apt-get clean
+          df -h /
+
+      - name: Pull the last good image
+        run: docker pull eginotebooks/single-user-r-d4science:sha-30a7537
+
+      - name: The packages the Dockerfile asks for
+        run: |
+          docker run --rm eginotebooks/single-user-r-d4science:sha-30a7537 \
+            conda list | grep -E '^(rdflib|prov|graphviz|pydot|lxml|geojson|pydap|xarray|cartopy|ipyleaflet|nbgitpuller|r-|udunits2)' \
+            | tee /tmp/asked.txt
+          echo "--- $(wc -l < /tmp/asked.txt) righe"
+
+      - name: The whole environment, explicit
+        run: |
+          docker run --rm eginotebooks/single-user-r-d4science:sha-30a7537 \
+            conda list --explicit > /tmp/explicit.txt
+          echo "--- $(wc -l < /tmp/explicit.txt) righe"
+          head -5 /tmp/explicit.txt
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: r-d4science-packages
+          path: |
+            /tmp/asked.txt
+            /tmp/explicit.txt
+          retention-days: 1
