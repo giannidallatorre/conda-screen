@@ -1,0 +1,42 @@
+---
+name: explicit lock
+
+# Throwaway. The last good build of `single-user-r-d4science` has its whole
+# environment recorded as explicit URLs. This asks whether installing that
+# file is a no-op solve -- no search at all -- instead of the hours the
+# solver spends now.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  solve:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Free space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache /usr/local/share/boost /usr/local/.ghcup \
+            /usr/share/swift
+          sudo apt-get clean
+          df -h /
+
+      - name: Pull the base
+        run: |
+          docker pull quay.io/jupyter/datascience-notebook@sha256:14379f24c840f27375e3a4b29a9fa55e449633ac85c9cf3806ca62d11e5603ec
+
+      - name: Solve from the explicit list
+        run: |
+          set +e
+          set -uo pipefail
+          BASE=quay.io/jupyter/datascience-notebook@sha256:14379f24c840f27375e3a4b29a9fa55e449633ac85c9cf3806ca62d11e5603ec
+          t0=$(date +%s)
+          docker run --rm -v "$PWD/r-d4science-explicit.txt:/tmp/explicit.txt:ro" "$BASE" \
+            bash -lc "mamba install -y -q --file /tmp/explicit.txt --dry-run" \
+            > /tmp/solve.log 2>&1
+          rc=$?
+          t1=$(date +%s)
+          echo "RESULT explicit solve=$((t1-t0))s rc=$rc"
+          tail -8 /tmp/solve.log
