@@ -1,0 +1,42 @@
+---
+name: pinned lock
+
+# Throwaway. `mamba install --file` with explicit URLs is a no-op: mamba 1.x
+# ignores the URLs and matches by name. This is the same environment in the
+# form mamba does understand, `name=version=build`.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  solve:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Free space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache /usr/local/share/boost /usr/local/.ghcup \
+            /usr/share/swift
+          sudo apt-get clean
+          df -h /
+
+      - name: Pull the base
+        run: |
+          docker pull quay.io/jupyter/datascience-notebook@sha256:14379f24c840f27375e3a4b29a9fa55e449633ac85c9cf3806ca62d11e5603ec
+
+      - name: Solve from the pinned list
+        run: |
+          set +e
+          set -uo pipefail
+          BASE=quay.io/jupyter/datascience-notebook@sha256:14379f24c840f27375e3a4b29a9fa55e449633ac85c9cf3806ca62d11e5603ec
+          t0=$(date +%s)
+          docker run --rm -v "$PWD/r-d4science-pinned.txt:/tmp/pinned.txt:ro" "$BASE" \
+            bash -lc "mamba install -y -q --file /tmp/pinned.txt --dry-run" \
+            > /tmp/solve.log 2>&1
+          rc=$?
+          t1=$(date +%s)
+          echo "RESULT pinned solve=$((t1-t0))s rc=$rc"
+          grep -E 'Summary|Install:|Change:|Upgrade:|Downgrade:|Remove:' /tmp/solve.log | head -8
+          tail -4 /tmp/solve.log
