@@ -1,0 +1,54 @@
+---
+name: pins on the command line
+
+# Throwaway. `mamba install --file` with `name=version=build` planned no
+# changes at all: mamba 1.x seems to match the file by name and ignore the
+# versions. This passes the same pins as arguments, and also tries `conda`,
+# which is the one that documents explicit files.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  solve:
+    name: ${{ matrix.id }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: "a-mamba-args"
+            cmd: 'mamba install -y -q $(cat /tmp/pinned.txt | tr "\n" " ") --dry-run'
+          - id: "b-conda-file"
+            cmd: 'conda install -y -q --file /tmp/pinned.txt --dry-run'
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Free space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache /usr/local/share/boost /usr/local/.ghcup \
+            /usr/share/swift
+          sudo apt-get clean
+          df -h /
+
+      - name: Pull the base
+        run: |
+          docker pull quay.io/jupyter/datascience-notebook@sha256:14379f24c840f27375e3a4b29a9fa55e449633ac85c9cf3806ca62d11e5603ec
+
+      - name: Solve
+        env:
+          CMD: ${{ matrix.cmd }}
+        run: |
+          set +e
+          set -uo pipefail
+          BASE=quay.io/jupyter/datascience-notebook@sha256:14379f24c840f27375e3a4b29a9fa55e449633ac85c9cf3806ca62d11e5603ec
+          t0=$(date +%s)
+          docker run --rm -v "$PWD/r-d4science-pinned.txt:/tmp/pinned.txt:ro" "$BASE" \
+            bash -lc "$CMD" > /tmp/solve.log 2>&1
+          rc=$?
+          t1=$(date +%s)
+          echo "RESULT ${{ matrix.id }} solve=$((t1-t0))s rc=$rc"
+          grep -E 'Summary|Install:|Change:|Upgrade:|Downgrade:|Remove:' /tmp/solve.log | head -8
+          tail -3 /tmp/solve.log
